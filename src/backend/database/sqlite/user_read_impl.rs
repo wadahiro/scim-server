@@ -4,6 +4,7 @@ use sqlx::{Row, SqlitePool};
 
 use super::super::user_read::UserReader;
 use crate::backend::database::filter::FilterConverter;
+use crate::backend::database::sql::audited;
 use crate::error::{AppError, AppResult};
 use crate::models::User;
 use crate::parser::filter_operator::FilterOperator;
@@ -89,7 +90,7 @@ impl SqliteUserReader {
             table_name
         );
 
-        let row = sqlx::query(&sql)
+        let row = sqlx::query(audited(&sql))
             .bind(id)
             .fetch_optional(&self.pool)
             .await
@@ -163,7 +164,7 @@ impl SqliteUserReader {
             groups_table, memberships_table
         );
 
-        let rows = sqlx::query(&sql)
+        let rows = sqlx::query(audited(&sql))
             .bind(user_id)
             .fetch_all(&self.pool)
             .await
@@ -223,7 +224,7 @@ impl UserReader for SqliteUserReader {
             table_name
         );
 
-        let row = sqlx::query(&sql)
+        let row = sqlx::query(audited(&sql))
             .bind(username)
             .fetch_optional(&self.pool)
             .await
@@ -250,7 +251,7 @@ impl UserReader for SqliteUserReader {
 
         // Get total count
         let count_sql = format!("SELECT COUNT(*) FROM {}", table_name);
-        let total: (i64,) = sqlx::query_as(&count_sql)
+        let total: (i64,) = sqlx::query_as(audited(&count_sql))
             .fetch_one(&self.pool)
             .await
             .map_err(|e| AppError::Database(format!("Failed to count users: {}", e)))?;
@@ -264,7 +265,7 @@ impl UserReader for SqliteUserReader {
             table_name
         );
 
-        let rows = sqlx::query(&sql)
+        let rows = sqlx::query(audited(&sql))
             .bind(limit)
             .bind(offset)
             .fetch_all(&self.pool)
@@ -303,7 +304,7 @@ impl UserReader for SqliteUserReader {
 
         // Get total count
         let count_sql = format!("SELECT COUNT(*) FROM {}", table_name);
-        let total: (i64,) = sqlx::query_as(&count_sql)
+        let total: (i64,) = sqlx::query_as(audited(&count_sql))
             .fetch_one(&self.pool)
             .await
             .map_err(|e| AppError::Database(format!("Failed to count users: {}", e)))?;
@@ -318,7 +319,7 @@ impl UserReader for SqliteUserReader {
             table_name, order_by
         );
 
-        let rows = sqlx::query(&sql)
+        let rows = sqlx::query(audited(&sql))
             .bind(limit)
             .bind(offset)
             .fetch_all(&self.pool)
@@ -361,7 +362,7 @@ impl UserReader for SqliteUserReader {
             table_name, where_clause
         );
 
-        let mut count_query = sqlx::query_as::<_, (i64,)>(&count_sql);
+        let mut count_query = sqlx::query_as::<_, (i64,)>(audited(&count_sql));
         for param in &params {
             count_query = count_query.bind(param);
         }
@@ -382,7 +383,7 @@ impl UserReader for SqliteUserReader {
             table_name, where_clause, order_by, params.len() + 1, params.len() + 2
         );
 
-        let mut query = sqlx::query(&sql);
+        let mut query = sqlx::query(audited(&sql));
         for param in &params {
             query = query.bind(param);
         }
@@ -427,7 +428,7 @@ impl UserReader for SqliteUserReader {
             users_table, memberships_table
         );
 
-        let rows = sqlx::query(&sql)
+        let rows = sqlx::query(audited(&sql))
             .bind(group_id)
             .fetch_all(&self.pool)
             .await

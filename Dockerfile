@@ -18,7 +18,11 @@
 ARG RUNTIME=gcr.io/distroless/cc-debian13:nonroot
 
 # --- build stage (used by the "source" path) ---
-FROM rust:1.96-bookworm AS builder
+# Must stay >= the highest `rust-version` in the dependency graph:
+# `scim_proto` requires rustc 1.99, so the previous 1.96 pin no longer
+# builds this lockfile at all. CI and the release workflow both use
+# dtolnay/rust-toolchain@stable, so only this image needed a version.
+FROM rust:1.100-bookworm AS builder
 ARG FEATURES="sqlite,postgresql"
 WORKDIR /app
 COPY Cargo.toml Cargo.lock ./

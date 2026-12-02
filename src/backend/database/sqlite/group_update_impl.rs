@@ -3,6 +3,7 @@ use serde_json::Value;
 use sqlx::{Row, SqlitePool};
 
 use super::super::group_update::{GroupUpdater, PreparedGroupUpdateData};
+use crate::backend::database::sql::audited;
 use crate::error::{AppError, AppResult};
 use crate::models::Group;
 
@@ -32,7 +33,7 @@ impl SqliteGroupUpdater {
             table_name
         );
 
-        let count: i64 = sqlx::query_scalar(&sql)
+        let count: i64 = sqlx::query_scalar(audited(&sql))
             .bind(display_name)
             .bind(exclude_id)
             .fetch_one(&self.pool)
@@ -65,7 +66,7 @@ impl SqliteGroupUpdater {
             table_name
         );
 
-        let row = sqlx::query(&sql)
+        let row = sqlx::query(audited(&sql))
             .bind(id)
             .fetch_optional(&self.pool)
             .await
@@ -143,7 +144,7 @@ impl SqliteGroupUpdater {
             memberships_table, users_table, groups_table
         );
 
-        let rows = sqlx::query(&sql)
+        let rows = sqlx::query(audited(&sql))
             .bind(group_id)
             .fetch_all(&self.pool)
             .await
@@ -207,7 +208,7 @@ impl GroupUpdater for SqliteGroupUpdater {
             groups_table
         );
 
-        let result = sqlx::query(&group_sql)
+        let result = sqlx::query(audited(&group_sql))
             .bind(&data.display_name)
             .bind(&data.external_id)
             .bind(&data_orig_str) // SQLite uses TEXT
@@ -226,7 +227,7 @@ impl GroupUpdater for SqliteGroupUpdater {
         // Delete existing group memberships
         let delete_members_sql = format!("DELETE FROM {} WHERE group_id = ?1", memberships_table);
 
-        sqlx::query(&delete_members_sql)
+        sqlx::query(audited(&delete_members_sql))
             .bind(&data.id)
             .execute(&mut *tx)
             .await
@@ -245,7 +246,7 @@ impl GroupUpdater for SqliteGroupUpdater {
                 if let Some(member_id) = &member.value {
                     let member_type = member.type_.as_deref().unwrap_or("User");
 
-                    sqlx::query(&insert_member_sql)
+                    sqlx::query(audited(&insert_member_sql))
                         .bind(&data.id)
                         .bind(member_id)
                         .bind(member_type)

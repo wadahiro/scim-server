@@ -3,6 +3,7 @@ use serde_json::Value;
 use sqlx::SqlitePool;
 
 use super::super::user_update::{PreparedUserUpdateData, UserUpdater};
+use crate::backend::database::sql::audited;
 use crate::error::{AppError, AppResult};
 use crate::models::User;
 
@@ -32,7 +33,7 @@ impl SqliteUserUpdater {
             table_name
         );
 
-        let count: i64 = sqlx::query_scalar(&sql)
+        let count: i64 = sqlx::query_scalar(audited(&sql))
             .bind(username)
             .bind(exclude_id)
             .fetch_one(&self.pool)
@@ -78,7 +79,7 @@ impl UserUpdater for SqliteUserUpdater {
             table_name
         );
 
-        let result = sqlx::query(&sql)
+        let result = sqlx::query(audited(&sql))
             .bind(&data.username)
             .bind(&data.external_id)
             .bind(&data_orig_str) // SQLite uses TEXT

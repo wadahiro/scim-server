@@ -3,6 +3,7 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use super::super::user_delete::UserDeleter;
+use crate::backend::database::sql::audited;
 use crate::error::{AppError, AppResult};
 
 /// PostgreSQL-specific implementation of UserDeleter
@@ -46,7 +47,7 @@ impl UserDeleter for PostgresUserDeleter {
             memberships_table
         );
 
-        sqlx::query(&membership_sql)
+        sqlx::query(audited(&membership_sql))
             .bind(id)
             .execute(&mut *tx)
             .await
@@ -57,7 +58,7 @@ impl UserDeleter for PostgresUserDeleter {
         // Then, delete the user from users table
         let user_sql = format!("DELETE FROM {} WHERE id = $1::uuid", users_table);
 
-        let result = sqlx::query(&user_sql)
+        let result = sqlx::query(audited(&user_sql))
             .bind(id)
             .execute(&mut *tx)
             .await

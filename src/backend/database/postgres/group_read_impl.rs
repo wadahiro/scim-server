@@ -8,6 +8,7 @@ use super::super::group_read::GroupReader;
 use super::super::group_update::UnifiedGroupUpdateOps;
 use super::PostgresGroupUpdater;
 use crate::backend::database::filter::FilterConverter;
+use crate::backend::database::sql::audited;
 use crate::config::CompatibilityConfig;
 use crate::error::{AppError, AppResult};
 use crate::models::{Group, ScimPatchOp};
@@ -99,7 +100,7 @@ impl PostgresGroupReader {
             table_name
         );
 
-        let row = sqlx::query(&sql)
+        let row = sqlx::query(audited(&sql))
             .bind(id)
             .fetch_optional(&self.pool)
             .await
@@ -166,7 +167,7 @@ impl PostgresGroupReader {
             memberships_table, users_table, groups_table
         );
 
-        let rows = sqlx::query(&sql)
+        let rows = sqlx::query(audited(&sql))
             .bind(group_id)
             .fetch_all(&self.pool)
             .await
@@ -222,7 +223,7 @@ impl GroupReader for PostgresGroupReader {
             table_name
         );
 
-        let row = sqlx::query(&sql)
+        let row = sqlx::query(audited(&sql))
             .bind(display_name)
             .fetch_optional(&self.pool)
             .await
@@ -250,7 +251,7 @@ impl GroupReader for PostgresGroupReader {
 
         // Get total count
         let count_sql = format!("SELECT COUNT(*) FROM {}", table_name);
-        let total: (i64,) = sqlx::query_as(&count_sql)
+        let total: (i64,) = sqlx::query_as(audited(&count_sql))
             .fetch_one(&self.pool)
             .await
             .map_err(|e| AppError::Database(format!("Failed to count groups: {}", e)))?;
@@ -264,7 +265,7 @@ impl GroupReader for PostgresGroupReader {
             table_name
         );
 
-        let rows = sqlx::query(&sql)
+        let rows = sqlx::query(audited(&sql))
             .bind(limit)
             .bind(offset)
             .fetch_all(&self.pool)
@@ -298,7 +299,7 @@ impl GroupReader for PostgresGroupReader {
 
         // Get total count
         let count_sql = format!("SELECT COUNT(*) FROM {}", table_name);
-        let total: (i64,) = sqlx::query_as(&count_sql)
+        let total: (i64,) = sqlx::query_as(audited(&count_sql))
             .fetch_one(&self.pool)
             .await
             .map_err(|e| AppError::Database(format!("Failed to count groups: {}", e)))?;
@@ -313,7 +314,7 @@ impl GroupReader for PostgresGroupReader {
             table_name, order_by
         );
 
-        let rows = sqlx::query(&sql)
+        let rows = sqlx::query(audited(&sql))
             .bind(limit)
             .bind(offset)
             .fetch_all(&self.pool)
@@ -353,7 +354,7 @@ impl GroupReader for PostgresGroupReader {
             table_name, where_clause
         );
 
-        let mut count_query = sqlx::query_as::<_, (i64,)>(&count_sql);
+        let mut count_query = sqlx::query_as::<_, (i64,)>(audited(&count_sql));
         for param in &params {
             count_query = count_query.bind(param);
         }
@@ -378,7 +379,7 @@ impl GroupReader for PostgresGroupReader {
             params.len() + 2
         );
 
-        let mut query = sqlx::query(&sql);
+        let mut query = sqlx::query(audited(&sql));
         for param in &params {
             query = query.bind(param);
         }
@@ -421,7 +422,7 @@ impl GroupReader for PostgresGroupReader {
             groups_table, memberships_table
         );
 
-        let rows = sqlx::query(&sql)
+        let rows = sqlx::query(audited(&sql))
             .bind(user_id)
             .fetch_all(&self.pool)
             .await

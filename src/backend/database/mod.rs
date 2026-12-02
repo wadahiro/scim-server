@@ -22,6 +22,7 @@ pub mod group_insert;
 pub mod group_read;
 pub mod group_update;
 pub mod postgres;
+pub mod sql;
 pub mod sqlite;
 pub mod user_delete;
 pub mod user_insert;

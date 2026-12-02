@@ -2,6 +2,7 @@ use async_trait::async_trait;
 use sqlx::SqlitePool;
 
 use super::super::group_delete::GroupDeleter;
+use crate::backend::database::sql::audited;
 use crate::error::{AppError, AppResult};
 
 /// SQLite-specific implementation of GroupDeleter
@@ -32,7 +33,7 @@ impl GroupDeleter for SqliteGroupDeleter {
         let membership_table = format!("`t{}_group_memberships`", tenant_id);
         let parent_membership_sql = format!("DELETE FROM {} WHERE group_id = ?1", membership_table);
 
-        sqlx::query(&parent_membership_sql)
+        sqlx::query(audited(&parent_membership_sql))
             .bind(id)
             .execute(&mut *tx)
             .await
@@ -46,7 +47,7 @@ impl GroupDeleter for SqliteGroupDeleter {
             membership_table
         );
 
-        sqlx::query(&child_membership_sql)
+        sqlx::query(audited(&child_membership_sql))
             .bind(id)
             .execute(&mut *tx)
             .await
@@ -58,7 +59,7 @@ impl GroupDeleter for SqliteGroupDeleter {
         let group_table = format!("`t{}_groups`", tenant_id);
         let group_sql = format!("DELETE FROM {} WHERE id = ?1", group_table);
 
-        let result = sqlx::query(&group_sql)
+        let result = sqlx::query(audited(&group_sql))
             .bind(id)
             .execute(&mut *tx)
             .await

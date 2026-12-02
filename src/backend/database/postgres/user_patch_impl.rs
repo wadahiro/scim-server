@@ -2,6 +2,7 @@ use async_trait::async_trait;
 use sqlx::{PgPool, Row};
 
 use super::super::user_patch::{PreparedUserPatchData, UserPatcher};
+use crate::backend::database::sql::audited;
 use crate::error::{AppError, AppResult};
 use crate::models::User;
 
@@ -31,7 +32,7 @@ impl PostgresUserPatcher {
             table_name
         );
 
-        let count: i64 = sqlx::query_scalar(&sql)
+        let count: i64 = sqlx::query_scalar(audited(&sql))
             .bind(username)
             .bind(exclude_id)
             .fetch_one(&self.pool)
@@ -79,7 +80,7 @@ impl UserPatcher for PostgresUserPatcher {
             table_name
         );
 
-        let result = sqlx::query(&sql)
+        let result = sqlx::query(audited(&sql))
             .bind(&data.username)
             .bind(&data.external_id)
             .bind(&data.data_orig) // PostgreSQL uses JSONB
@@ -104,7 +105,7 @@ impl UserPatcher for PostgresUserPatcher {
             table_name
         );
 
-        let row = sqlx::query(&sql)
+        let row = sqlx::query(audited(&sql))
             .bind(id)
             .fetch_optional(&self.pool)
             .await
