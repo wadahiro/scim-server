@@ -1,5 +1,5 @@
+use crate::models::UserGroup;
 use async_trait::async_trait;
-use scim_v2::models::user::Group as UserGroup;
 use sqlx::{Row, SqlitePool};
 
 use super::super::user_read::UserReader;
@@ -185,7 +185,7 @@ impl SqliteUserReader {
                 value: Some(group_id),
                 ref_: Some(ref_url),
                 display: display_name,
-                type_: Some("direct".to_string()),
+                type_: None,
             });
         }
 

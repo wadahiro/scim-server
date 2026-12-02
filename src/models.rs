@@ -22,6 +22,23 @@ pub struct ScimPatchOp {
 
 impl ScimPatchOp {}
 
+/// An entry of `User.groups` (RFC 7643 §4.1.2).
+///
+/// Replaces `scim_v2::models::user::Group`, whose `type_` field has no
+/// `#[serde(rename = "type")]` and therefore serialized as the non-standard
+/// key `type_`.
+#[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq)]
+pub struct UserGroup {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub value: Option<String>,
+    #[serde(rename = "$ref", skip_serializing_if = "Option::is_none")]
+    pub ref_: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub display: Option<String>,
+    #[serde(rename = "type", skip_serializing_if = "Option::is_none")]
+    pub type_: Option<String>,
+}
+
 /// Extended User model with externalId support and arbitrary additional fields
 #[derive(Serialize, Deserialize, Debug, Default)]
 pub struct User {
@@ -42,6 +59,11 @@ pub struct User {
     /// silently dropped.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub addresses: Option<Vec<serde_json::Value>>,
+    /// `groups` shadows the flattened `base.groups` for the same reason as
+    /// `addresses`: the upstream `Group` type serializes `type` as `type_`.
+    /// `base.groups` must stay `None`, otherwise the key would be emitted twice.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub groups: Option<Vec<UserGroup>>,
     // Support for arbitrary additional fields (for custom attributes and testing)
     #[serde(flatten)]
     pub additional_fields: std::collections::HashMap<String, serde_json::Value>,
@@ -55,6 +77,7 @@ impl User {
             base,
             external_id: None,
             addresses: None,
+            groups: None,
             additional_fields: std::collections::HashMap::new(),
         }
     }
@@ -66,6 +89,7 @@ impl User {
             base,
             external_id,
             addresses: None,
+            groups: None,
             additional_fields: std::collections::HashMap::new(),
         }
     }
@@ -84,8 +108,8 @@ impl User {
     pub fn meta_mut(&mut self) -> &mut Option<scim_v2::models::scim_schema::Meta> {
         &mut self.base.meta
     }
-    pub fn groups_mut(&mut self) -> &mut Option<Vec<scim_v2::models::user::Group>> {
-        &mut self.base.groups
+    pub fn groups_mut(&mut self) -> &mut Option<Vec<UserGroup>> {
+        &mut self.groups
     }
     pub fn password(&self) -> &Option<String> {
         &self.base.password
@@ -106,6 +130,7 @@ impl Clone for User {
             base: cloned_base,
             external_id: self.external_id.clone(),
             addresses: self.addresses.clone(),
+            groups: self.groups.clone(),
             additional_fields: self.additional_fields.clone(),
         }
     }
