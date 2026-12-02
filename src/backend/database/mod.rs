@@ -14,6 +14,7 @@
 //!     └── sqlite/   (SQLite-specific code)
 //! ```
 
+pub mod attr_path;
 pub mod config;
 pub mod filter;
 pub mod group_delete;

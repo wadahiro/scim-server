@@ -29,6 +29,12 @@ impl FilterConverter for SqliteFilterConverter {
         filter: &FilterOperator,
         resource_type: ResourceType,
     ) -> AppResult<(String, Vec<String>)> {
+        // Checked here, at the one entry point of SQL generation, because
+        // every `handle_*` helper below interpolates the attribute path into
+        // the statement text -- a path cannot be a bind parameter in that
+        // position. See `crate::backend::database::attr_path`.
+        crate::backend::database::attr_path::validate_filter_attributes(filter)?;
+
         let mut params = Vec::new();
         let condition = self.convert_filter_to_sql(filter, resource_type, &mut params)?;
         Ok((condition, params))
