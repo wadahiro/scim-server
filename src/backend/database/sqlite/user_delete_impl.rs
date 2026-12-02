@@ -2,6 +2,7 @@ use async_trait::async_trait;
 use sqlx::SqlitePool;
 
 use super::super::user_delete::UserDeleter;
+use crate::backend::database::sql::audited;
 use crate::error::{AppError, AppResult};
 
 /// SQLite-specific implementation of UserDeleter
@@ -36,7 +37,7 @@ impl UserDeleter for SqliteUserDeleter {
             memberships_table
         );
 
-        sqlx::query(&membership_sql)
+        sqlx::query(audited(&membership_sql))
             .bind(id)
             .execute(&mut *tx)
             .await
@@ -47,7 +48,7 @@ impl UserDeleter for SqliteUserDeleter {
         // Then, delete the user from users table
         let user_sql = format!("DELETE FROM {} WHERE id = ?1", users_table);
 
-        let result = sqlx::query(&user_sql)
+        let result = sqlx::query(audited(&user_sql))
             .bind(id)
             .execute(&mut *tx)
             .await

@@ -2,6 +2,7 @@ use async_trait::async_trait;
 use sqlx::PgPool;
 
 use super::super::user_insert::{PreparedUserData, UserInsertProcessor, UserInserter};
+use crate::backend::database::sql::audited;
 use crate::error::{AppError, AppResult};
 use crate::models::User;
 
@@ -25,7 +26,7 @@ impl PostgresUserInserter {
             table_name
         );
 
-        let count: i64 = sqlx::query_scalar(&sql)
+        let count: i64 = sqlx::query_scalar(audited(&sql))
             .bind(username)
             .fetch_one(&self.pool)
             .await
@@ -56,7 +57,7 @@ impl UserInserter for PostgresUserInserter {
             table_name
         );
 
-        sqlx::query(&sql)
+        sqlx::query(audited(&sql))
             .bind(&data.id)
             .bind(&data.username)
             .bind(&data.external_id)

@@ -1,3 +1,4 @@
+use crate::backend::database::sql::audited;
 use crate::error::{AppError, AppResult};
 use sqlx::SqlitePool;
 
@@ -27,7 +28,7 @@ pub async fn init_tenant_schema(pool: &SqlitePool, tenant_id: u32) -> AppResult<
         users_table
     );
 
-    sqlx::query(&users_sql)
+    sqlx::query(audited(&users_sql))
         .execute(pool)
         .await
         .map_err(|e| AppError::Database(format!("Failed to create users table: {}", e)))?;
@@ -49,7 +50,7 @@ pub async fn init_tenant_schema(pool: &SqlitePool, tenant_id: u32) -> AppResult<
         groups_table
     );
 
-    sqlx::query(&groups_sql)
+    sqlx::query(audited(&groups_sql))
         .execute(pool)
         .await
         .map_err(|e| AppError::Database(format!("Failed to create groups table: {}", e)))?;
@@ -70,7 +71,7 @@ pub async fn init_tenant_schema(pool: &SqlitePool, tenant_id: u32) -> AppResult<
         memberships_table, groups_table
     );
 
-    sqlx::query(&memberships_sql)
+    sqlx::query(audited(&memberships_sql))
         .execute(pool)
         .await
         .map_err(|e| AppError::Database(format!("Failed to create memberships table: {}", e)))?;
@@ -144,7 +145,7 @@ async fn create_indexes(pool: &SqlitePool, tenant_id: u32) -> AppResult<()> {
         .chain(group_indexes.iter())
         .chain(membership_indexes.iter())
     {
-        sqlx::query(sql)
+        sqlx::query(audited(sql))
             .execute(pool)
             .await
             .map_err(|e| AppError::Database(format!("Failed to create index: {}", e)))?;
@@ -163,7 +164,7 @@ pub async fn drop_tenant_schema(pool: &SqlitePool, tenant_id: u32) -> AppResult<
     // Drop tables in reverse order due to foreign key constraints
     for table in [&memberships_table, &groups_table, &users_table] {
         let sql = format!("DROP TABLE IF EXISTS {}", table);
-        sqlx::query(&sql)
+        sqlx::query(audited(&sql))
             .execute(pool)
             .await
             .map_err(|e| AppError::Database(format!("Failed to drop table {}: {}", table, e)))?;
@@ -192,10 +193,11 @@ mod tests {
 
         // Verify tables exist
         let users_table = format!("t{}_users", tenant_id);
-        let count: (i64,) = sqlx::query_as(&format!("SELECT COUNT(*) FROM {}", users_table))
-            .fetch_one(&pool)
-            .await
-            .unwrap();
+        let count: (i64,) =
+            sqlx::query_as(audited(&format!("SELECT COUNT(*) FROM {}", users_table)))
+                .fetch_one(&pool)
+                .await
+                .unwrap();
 
         assert_eq!(count.0, 0);
 

@@ -3,6 +3,7 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use super::super::group_delete::GroupDeleter;
+use crate::backend::database::sql::audited;
 use crate::error::{AppError, AppResult};
 
 /// PostgreSQL-specific implementation of GroupDeleter
@@ -43,7 +44,7 @@ impl GroupDeleter for PostgresGroupDeleter {
         let parent_membership_sql =
             format!("DELETE FROM {} WHERE group_id = $1::uuid", membership_table);
 
-        sqlx::query(&parent_membership_sql)
+        sqlx::query(audited(&parent_membership_sql))
             .bind(id)
             .execute(&mut *tx)
             .await
@@ -57,7 +58,7 @@ impl GroupDeleter for PostgresGroupDeleter {
             membership_table
         );
 
-        sqlx::query(&child_membership_sql)
+        sqlx::query(audited(&child_membership_sql))
             .bind(id)
             .execute(&mut *tx)
             .await
@@ -69,7 +70,7 @@ impl GroupDeleter for PostgresGroupDeleter {
         let group_table = format!("t{}_groups", tenant_id);
         let group_sql = format!("DELETE FROM {} WHERE id = $1::uuid", group_table);
 
-        let result = sqlx::query(&group_sql)
+        let result = sqlx::query(audited(&group_sql))
             .bind(id)
             .execute(&mut *tx)
             .await

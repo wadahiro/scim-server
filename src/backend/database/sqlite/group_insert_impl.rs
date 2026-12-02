@@ -5,6 +5,7 @@ use sqlx::SqlitePool;
 use super::super::group_insert::{GroupInserter, PreparedGroupData};
 use super::super::group_read::GroupReader;
 use super::group_read_impl::SqliteGroupReader;
+use crate::backend::database::sql::audited;
 use crate::error::{AppError, AppResult};
 use crate::models::Group;
 
@@ -41,7 +42,7 @@ impl SqliteGroupInserter {
             table_name
         );
 
-        let count: i64 = sqlx::query_scalar(&sql)
+        let count: i64 = sqlx::query_scalar(audited(&sql))
             .bind(display_name)
             .fetch_one(&self.pool)
             .await
@@ -88,7 +89,7 @@ impl GroupInserter for SqliteGroupInserter {
         let data_orig_str = self.json_value_to_string(&data.data_orig)?;
         let data_norm_str = self.json_value_to_string(&data.data_norm)?;
 
-        sqlx::query(&group_sql)
+        sqlx::query(audited(&group_sql))
             .bind(&data.id)
             .bind(&data.display_name)
             .bind(&data.external_id)
@@ -113,7 +114,7 @@ impl GroupInserter for SqliteGroupInserter {
                 if let Some(member_id) = &member.value {
                     let member_type = member.type_.as_deref().unwrap_or("User");
 
-                    sqlx::query(&membership_sql)
+                    sqlx::query(audited(&membership_sql))
                         .bind(&data.id)
                         .bind(member_id)
                         .bind(member_type)

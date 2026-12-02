@@ -18,8 +18,14 @@ tokio = { version = "1", features = ["full"] }
 serde = { version = "1.0.218", features = ["derive"] }
 serde_json = "1.0"
 serde_yaml = "0.9"
-rusqlite = { version = "0.32", features = ["bundled"] }
-sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio-rustls", "postgres", "json", "uuid", "chrono", "sqlite", "macros"] }
+rusqlite = { version = "0.43", features = ["bundled"] }
+# sqlx 0.9 split the old "runtime-tokio-rustls" feature into a runtime and a
+# TLS feature, and split "sqlite" into bundled/unbundled. "tls-rustls-ring"
+# is named explicitly rather than "tls-rustls" so the crypto provider cannot
+# silently become aws-lc-rs, which needs cmake/NASM and would break the
+# cargo-zigbuild cross-compilation path in release.yml. "sqlite-bundled"
+# compiles SQLite in: the distroless runtime image has no system libsqlite3.
+sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "tls-rustls-ring", "postgres", "json", "uuid", "chrono", "sqlite-bundled", "macros"] }
 chrono = { version = "0.4", features = ["serde"] }
 getrandom = "^0.3"
 scim_proto = "1.5.0"
@@ -31,6 +37,15 @@ regex = "1.0"
 clap = { version = "4.0", features = ["derive"] }
 bcrypt = "0.19.3"
 argon2 = "0.5"
+# `argon2`'s `rand` feature turns on password-hash's optional `rand_core`, but
+# not `rand_core`'s own `getrandom` -- which is where `OsRng` lives. Until now
+# `OsRng` resolved only because some unrelated crate in the graph happened to
+# enable that feature, so a routine `cargo update` removed the salt RNG and
+# broke the build (see src/password/argon2_hasher.rs). Depend on it explicitly
+# so the salt source is a stated requirement rather than feature unification.
+# Pinned to 0.6 to match the rand_core that password-hash 0.5 re-exports; the
+# tree's newer rand_core (0.9, via rand) is a different, incompatible major.
+rand_core = { version = "0.6", features = ["getrandom"] }
 sha1 = "0.10"
 base64 = "0.22"
 url = "2.5"
