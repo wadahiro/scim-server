@@ -151,6 +151,8 @@ pub struct CompatibilityConfig {
     pub support_patch_replace_empty_array: bool,
     #[serde(default = "default_support_patch_replace_empty_value")]
     pub support_patch_replace_empty_value: bool,
+    #[serde(default)]
+    pub user_groups_type: Option<String>,
 }
 
 fn default_meta_datetime_format() -> String {
@@ -191,6 +193,7 @@ impl Default for CompatibilityConfig {
             support_group_displayname_filter: default_support_group_displayname_filter(),
             support_patch_replace_empty_array: default_support_patch_replace_empty_array(),
             support_patch_replace_empty_value: default_support_patch_replace_empty_value(),
+            user_groups_type: None, // omit: RFC 7643 §8.7.1 marks it as not required
         }
     }
 }
@@ -220,6 +223,8 @@ pub struct CompatibilityOverride {
     pub support_patch_replace_empty_array: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub support_patch_replace_empty_value: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub user_groups_type: Option<String>,
 }
 
 impl CompatibilityOverride {
@@ -247,6 +252,12 @@ impl CompatibilityOverride {
             support_patch_replace_empty_value: self
                 .support_patch_replace_empty_value
                 .unwrap_or(base.support_patch_replace_empty_value),
+            // A tenant cannot reset a global value back to "omitted": absent
+            // inherits, so there is no way to express "unset" here.
+            user_groups_type: self
+                .user_groups_type
+                .clone()
+                .or_else(|| base.user_groups_type.clone()),
         }
     }
 }
@@ -263,6 +274,7 @@ impl From<CompatibilityConfig> for CompatibilityOverride {
             support_group_displayname_filter: Some(config.support_group_displayname_filter),
             support_patch_replace_empty_array: Some(config.support_patch_replace_empty_array),
             support_patch_replace_empty_value: Some(config.support_patch_replace_empty_value),
+            user_groups_type: config.user_groups_type,
         }
     }
 }

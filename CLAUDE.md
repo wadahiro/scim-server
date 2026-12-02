@@ -282,6 +282,7 @@ compatibility:
   support_group_displayname_filter: true
   support_patch_replace_empty_array: true    # Allow [] to clear multi-valued attributes
   support_patch_replace_empty_value: false   # Reject [{"value":""}] pattern
+  # user_groups_type: "Group"               # Unset (default) omits User.groups[].type
 ```
 
 ### Authentication Types
@@ -509,6 +510,12 @@ tenants:
   - `false` (default): Reject `{"op": "replace", "path": "emails", "value": [{"value": ""}]}` pattern
   - `true`: Allow this non-standard pattern to clear multi-valued attributes
   - **WARNING**: This is a non-RFC pattern used by some legacy SCIM implementations
+
+- **`user_groups_type`**: Sets `type` of each `User.groups` entry
+  - Unset (default): Omit `type` (RFC 7643 §8.7.1 marks it as not required)
+  - Any string (e.g. `"direct"`, `"indirect"`, or `"Group"`): Emit it as `type`
+  - `"Group"` is outside the RFC canonical values (`direct`/`indirect`), which are suggestions (`canonicalValues` is MAY), so it is allowed for clients that filter on it
+  - Implementation: `models::UserGroup` replaces `scim_v2::models::user::Group`, which serialized `type` as `type_`
 
 - **`show_empty_groups_members`**: Controls empty array display
   - `true` (default): Show empty arrays as `[]`

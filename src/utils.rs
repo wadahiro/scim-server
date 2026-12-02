@@ -116,7 +116,25 @@ pub fn handle_user_groups_inclusion_for_response(
 ) -> crate::models::User {
     if !include_user_groups {
         // Remove groups field entirely
-        user.base.groups = None;
+        user.groups = None;
+    }
+    user
+}
+
+/// Set `type` on every `User.groups` entry from the `user_groups_type` compatibility setting.
+///
+/// An unset setting leaves `type` omitted (RFC 7643 §8.7.1: not required).
+pub fn handle_user_groups_type_for_response(
+    mut user: crate::models::User,
+    user_groups_type: &Option<String>,
+) -> crate::models::User {
+    let Some(type_value) = user_groups_type else {
+        return user;
+    };
+    if let Some(ref mut groups) = user.groups {
+        for group in groups.iter_mut() {
+            group.type_ = Some(type_value.clone());
+        }
     }
     user
 }
@@ -134,13 +152,13 @@ pub fn handle_user_empty_groups_for_response(
     show_empty_groups_members: bool,
 ) -> crate::models::User {
     // Only modify behavior if groups field is present
-    if let Some(ref groups) = user.base.groups {
+    if let Some(ref groups) = user.groups {
         if show_empty_groups_members {
             // Keep empty groups array as is (already Some([]))
         } else {
             // Remove empty groups array
             if groups.is_empty() {
-                user.base.groups = None;
+                user.groups = None;
             }
         }
     } else {
@@ -303,25 +321,25 @@ mod tests {
     #[test]
     fn test_handle_user_groups_inclusion_for_response() {
         use crate::models::User;
-        use scim_v2::models::user::Group as UserGroup;
+        use crate::models::UserGroup;
 
         // Create a test user with groups
         let mut user = User::default();
-        user.base.groups = Some(vec![UserGroup {
+        user.groups = Some(vec![UserGroup {
             value: Some("group1".to_string()),
             ref_: Some("/Groups/group1".to_string()),
             display: Some("Group 1".to_string()),
-            type_: Some("direct".to_string()),
+            type_: None,
         }]);
 
         // Test include_user_groups = true (should preserve groups)
         let result = handle_user_groups_inclusion_for_response(user.clone(), true);
-        assert!(result.base.groups.is_some());
-        assert_eq!(result.base.groups.as_ref().unwrap().len(), 1);
+        assert!(result.groups.is_some());
+        assert_eq!(result.groups.as_ref().unwrap().len(), 1);
 
         // Test include_user_groups = false (should remove groups)
         let result = handle_user_groups_inclusion_for_response(user, false);
-        assert!(result.base.groups.is_none());
+        assert!(result.groups.is_none());
     }
 
     #[test]
@@ -331,35 +349,35 @@ mod tests {
         // Test with None groups (include_user_groups: false) and show_empty_groups_members = true
         // Should remain None (respects include_user_groups setting)
         let mut user = User::default();
-        user.base.groups = None;
+        user.groups = None;
 
         let result = handle_user_empty_groups_for_response(user, true);
         assert!(
-            result.base.groups.is_none(),
+            result.groups.is_none(),
             "None groups should remain None regardless of show_empty_groups_members"
         );
 
         // Test with None groups and show_empty_groups_members = false
         let mut user = User::default();
-        user.base.groups = None;
+        user.groups = None;
 
         let result = handle_user_empty_groups_for_response(user, false);
-        assert!(result.base.groups.is_none());
+        assert!(result.groups.is_none());
 
         // Test with empty groups and show_empty_groups_members = true
         let mut user = User::default();
-        user.base.groups = Some(Vec::new());
+        user.groups = Some(Vec::new());
 
         let result = handle_user_empty_groups_for_response(user, true);
-        assert!(result.base.groups.is_some());
-        assert!(result.base.groups.as_ref().unwrap().is_empty());
+        assert!(result.groups.is_some());
+        assert!(result.groups.as_ref().unwrap().is_empty());
 
         // Test with empty groups and show_empty_groups_members = false
         let mut user = User::default();
-        user.base.groups = Some(Vec::new());
+        user.groups = Some(Vec::new());
 
         let result = handle_user_empty_groups_for_response(user, false);
-        assert!(result.base.groups.is_none());
+        assert!(result.groups.is_none());
     }
 
     #[test]

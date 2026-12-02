@@ -96,7 +96,7 @@ fn fix_user_refs(tenant_info: &TenantInfo, user: &mut User) {
     }
 
     // Fix groups $ref
-    if let Some(ref mut groups) = user.base.groups {
+    if let Some(ref mut groups) = user.groups {
         for group in groups {
             if let Some(ref mut ref_) = group.ref_ {
                 if ref_.starts_with(&format!("/{}/", tenant_id)) {
@@ -208,6 +208,10 @@ pub async fn create_user(
             created_user = crate::utils::handle_user_empty_groups_for_response(
                 created_user,
                 compatibility.show_empty_groups_members,
+            );
+            created_user = crate::utils::handle_user_groups_type_for_response(
+                created_user,
+                &compatibility.user_groups_type,
             );
 
             // Build Location header URL
@@ -329,6 +333,10 @@ pub async fn get_user(
             user = crate::utils::handle_user_empty_groups_for_response(
                 user,
                 compatibility.show_empty_groups_members,
+            );
+            user = crate::utils::handle_user_groups_type_for_response(
+                user,
+                &compatibility.user_groups_type,
             );
 
             // Phase 3: Handle conditional requests (If-None-Match)
@@ -500,6 +508,10 @@ async fn search_users_with_params(
                             user.clone(),
                             compatibility.show_empty_groups_members,
                         );
+                        *user = crate::utils::handle_user_groups_type_for_response(
+                            user.clone(),
+                            &compatibility.user_groups_type,
+                        );
                     }
                     let total_results = users.len() as i64;
                     let response = create_filtered_user_list_response(
@@ -554,6 +566,10 @@ async fn search_users_with_params(
                             *user = crate::utils::handle_user_empty_groups_for_response(
                                 user.clone(),
                                 compatibility.show_empty_groups_members,
+                            );
+                            *user = crate::utils::handle_user_groups_type_for_response(
+                                user.clone(),
+                                &compatibility.user_groups_type,
                             );
                         }
                         let response = create_filtered_user_list_response(
@@ -617,6 +633,10 @@ async fn search_users_with_params(
                 *user = crate::utils::handle_user_empty_groups_for_response(
                     user.clone(),
                     compatibility.show_empty_groups_members,
+                );
+                *user = crate::utils::handle_user_groups_type_for_response(
+                    user.clone(),
+                    &compatibility.user_groups_type,
                 );
             }
             let response =
@@ -738,6 +758,10 @@ pub async fn update_user(
             updated_user = crate::utils::handle_user_empty_groups_for_response(
                 updated_user,
                 compatibility.show_empty_groups_members,
+            );
+            updated_user = crate::utils::handle_user_groups_type_for_response(
+                updated_user,
+                &compatibility.user_groups_type,
             );
 
             // Convert to JSON and remove null fields to comply with SCIM specification
@@ -1017,6 +1041,10 @@ pub async fn patch_user(
             user = crate::utils::handle_user_empty_groups_for_response(
                 user,
                 compatibility.show_empty_groups_members,
+            );
+            user = crate::utils::handle_user_groups_type_for_response(
+                user,
+                &compatibility.user_groups_type,
             );
 
             // Convert to JSON and remove null fields to comply with SCIM specification

@@ -1,5 +1,5 @@
+use crate::models::UserGroup;
 use async_trait::async_trait;
-use scim_v2::models::user::Group as UserGroup;
 use sqlx::{PgPool, Row};
 use uuid::Uuid;
 
@@ -186,7 +186,7 @@ impl PostgresUserReader {
                 value: Some(group_id_string),
                 ref_: Some(ref_url),
                 display: display_name,
-                type_: Some("direct".to_string()),
+                type_: None,
             });
         }
 

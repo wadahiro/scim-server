@@ -115,7 +115,10 @@ async fn test_user_groups_attribute() {
         assert!(group["value"].is_string());
         assert!(group["$ref"].is_string());
         assert!(group["display"].is_string());
-        assert_eq!(group["type_"], "direct");
+        // type is optional (RFC 7643 §8.7.1) and omitted by default; the
+        // non-standard `type_` key must never appear.
+        assert!(group.get("type").is_none());
+        assert!(group.get("type_").is_none());
 
         let group_id = group["value"].as_str().unwrap();
         assert!(group_id == group1_id || group_id == group2_id);
@@ -236,4 +239,87 @@ async fn test_user_with_no_groups() {
                 .as_array()
                 .is_none_or(|g| g.is_empty())
     );
+}
+
+/// Creates a user that belongs to one group and returns the user id.
+async fn create_user_in_group(server: &TestServer) -> String {
+    let user: Value = server
+        .post("/scim/v2/Users")
+        .content_type("application/scim+json")
+        .json(&json!({
+            "schemas": ["urn:ietf:params:scim:schemas:core:2.0:User"],
+            "userName": "typed.user@example.com"
+        }))
+        .await
+        .json();
+    let user_id = user["id"].as_str().unwrap().to_string();
+
+    let group: Value = server
+        .post("/scim/v2/Groups")
+        .content_type("application/scim+json")
+        .json(&json!({
+            "schemas": ["urn:ietf:params:scim:schemas:core:2.0:Group"],
+            "displayName": "Typed Team"
+        }))
+        .await
+        .json();
+    let group_id = group["id"].as_str().unwrap();
+
+    server
+        .patch(&format!("/scim/v2/Groups/{}", group_id))
+        .content_type("application/scim+json")
+        .json(&json!({
+            "schemas": ["urn:ietf:params:scim:api:messages:2.0:PatchOp"],
+            "Operations": [{
+                "op": "add",
+                "path": "members",
+                "value": [{ "value": user_id, "type": "User" }]
+            }]
+        }))
+        .await
+        .assert_status(StatusCode::OK);
+
+    user_id
+}
+
+#[tokio::test]
+async fn test_user_groups_type_follows_compatibility_setting() {
+    let mut tenant_config = create_test_app_config();
+    tenant_config.tenants[2].compatibility = Some(
+        scim_server::config::CompatibilityConfig {
+            user_groups_type: Some("Group".to_string()),
+            ..Default::default()
+        }
+        .into(),
+    );
+    let app = common::setup_test_app(tenant_config).await.unwrap();
+    let server = TestServer::new(app).unwrap();
+    let user_id = create_user_in_group(&server).await;
+
+    let by_id: Value = server
+        .get(&format!("/scim/v2/Users/{}", user_id))
+        .await
+        .json();
+    assert_eq!(by_id["groups"][0]["type"], "Group");
+    assert!(by_id["groups"][0].get("type_").is_none());
+
+    let listed: Value = server.get("/scim/v2/Users").await.json();
+    assert_eq!(listed["Resources"][0]["groups"][0]["type"], "Group");
+}
+
+#[tokio::test]
+async fn test_user_groups_type_is_omitted_by_default() {
+    let app = common::setup_test_app(create_test_app_config())
+        .await
+        .unwrap();
+    let server = TestServer::new(app).unwrap();
+    let user_id = create_user_in_group(&server).await;
+
+    let by_id: Value = server
+        .get(&format!("/scim/v2/Users/{}", user_id))
+        .await
+        .json();
+    assert!(by_id["groups"][0]["value"].is_string());
+    assert!(by_id["groups"][0].get("type").is_none());
+    assert!(by_id["groups"][0].get("type_").is_none());
 }

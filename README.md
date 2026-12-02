@@ -252,6 +252,7 @@ tenants:
 | `support_group_displayname_filter` | bool | `true` | Allow filtering Groups by `displayName` |
 | `support_patch_replace_empty_array` | bool | `true` | Allow PATCH `op: "replace"` with empty array `[]` to clear multi-valued attributes |
 | `support_patch_replace_empty_value` | bool | `false` | Allow PATCH `op: "replace"` with `[{"value": ""}]` pattern to clear multi-valued attributes (non-RFC) |
+| `user_groups_type` | string | (unset) | Value of `type` in each `User.groups` entry. Unset omits `type` (RFC 7643 §8.7.1: not required); RFC canonical values are `"direct"` / `"indirect"`, and e.g. `"Group"` can be set for clients that expect it |
 
 #### Use Cases
 
