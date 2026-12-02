@@ -42,37 +42,38 @@ impl PostgresUserReader {
     }
 
     /// Convert SCIM attribute to PostgreSQL column or JSON path for sorting
-    fn get_sort_column(&self, sort_spec: &SortSpec) -> String {
+    fn get_sort_column(&self, sort_spec: &SortSpec) -> AppResult<String> {
         match sort_spec.attribute.as_str() {
             // Special attributes stored in dedicated columns
-            "userName" => "LOWER(username)".to_string(),
-            "displayName" => "LOWER(display_name)".to_string(),
-            "id" => "id".to_string(),
-            "externalId" => "external_id".to_string(),
-            "meta.created" => "created_at".to_string(),
-            "meta.lastModified" => "updated_at".to_string(),
+            "userName" => Ok("LOWER(username)".to_string()),
+            "displayName" => Ok("LOWER(display_name)".to_string()),
+            "id" => Ok("id".to_string()),
+            "externalId" => Ok("external_id".to_string()),
+            "meta.created" => Ok("created_at".to_string()),
+            "meta.lastModified" => Ok("updated_at".to_string()),
             // JSON attributes - use case-insensitive sorting
             _ => {
                 // Normalize attribute name to lowercase for JSON path
+                crate::backend::database::attr_path::validate_sort_attribute(&sort_spec.attribute)?;
                 let normalized_attr = sort_spec.attribute.to_lowercase();
                 let json_path = normalized_attr;
-                format!("LOWER(data_orig->>'{}'))", json_path)
+                Ok(format!("LOWER(data_orig->>'{}')", json_path))
             }
         }
     }
 
     /// Build ORDER BY clause from SortSpec
-    fn build_order_by(&self, sort_spec: Option<&SortSpec>) -> String {
+    fn build_order_by(&self, sort_spec: Option<&SortSpec>) -> AppResult<String> {
         match sort_spec {
             Some(spec) => {
-                let column = self.get_sort_column(spec);
+                let column = self.get_sort_column(spec)?;
                 let direction = match spec.order {
                     SortOrder::Ascending => "ASC",
                     SortOrder::Descending => "DESC",
                 };
-                format!(" ORDER BY {} {}", column, direction)
+                Ok(format!(" ORDER BY {} {}", column, direction))
             }
-            None => " ORDER BY created_at".to_string(), // Default sort
+            None => Ok(" ORDER BY created_at".to_string()), // Default sort
         }
     }
 
@@ -314,7 +315,7 @@ impl UserReader for PostgresUserReader {
         let offset = start_index.unwrap_or(1).saturating_sub(1).max(0);
         let limit = count.unwrap_or(100).min(1000); // Max 1000 per page
 
-        let order_by = self.build_order_by(sort_spec);
+        let order_by = self.build_order_by(sort_spec)?;
         let sql = format!(
             "SELECT id, username, external_id, data_orig, data_norm, created_at, updated_at FROM {}{} LIMIT $1 OFFSET $2",
             table_name, order_by
@@ -379,7 +380,7 @@ impl UserReader for PostgresUserReader {
         let offset = start_index.unwrap_or(1).saturating_sub(1).max(0);
         let limit = count.unwrap_or(100).min(1000);
 
-        let order_by = self.build_order_by(sort_spec);
+        let order_by = self.build_order_by(sort_spec)?;
         let sql = format!(
             "SELECT id, username, external_id, data_orig, data_norm, created_at, updated_at FROM {} WHERE ({}){} LIMIT ${} OFFSET ${}",
             table_name, where_clause, order_by, params.len() + 1, params.len() + 2
