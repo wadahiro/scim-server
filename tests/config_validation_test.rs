@@ -263,6 +263,7 @@ fn database_backend_requires_database_block() {
                 auth_type: "unauthenticated".to_string(),
                 token: None,
                 basic: None,
+                routing: None,
             },
             override_base_url: None,
             custom_endpoints: vec![],

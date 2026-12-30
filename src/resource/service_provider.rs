@@ -14,12 +14,12 @@ use std::sync::Arc;
 
 use crate::auth::TenantInfo;
 use crate::backend::ScimBackend;
-use crate::config::AppConfig;
+use crate::config::{AppConfig, BEARER_ROUTING_AUTH_TYPE};
 
 /// Create authentication schemes for a specific tenant
 fn create_authentication_schemes_for_tenant(tenant_info: &TenantInfo) -> Vec<AuthenticationScheme> {
     match tenant_info.tenant_config.auth.auth_type.as_str() {
-        "bearer" => {
+        "bearer" | BEARER_ROUTING_AUTH_TYPE => {
             vec![AuthenticationScheme {
                 name: "OAuth 2.0 Bearer Token".to_string(),
                 description:

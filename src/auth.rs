@@ -1,5 +1,5 @@
 use axum::{
-    extract::{ConnectInfo, Request, State},
+    extract::{ConnectInfo, MatchedPath, Request, State},
     http::{HeaderMap, StatusCode, Uri},
     middleware::Next,
     response::Response,
@@ -8,20 +8,44 @@ use axum::{
 use std::net::SocketAddr;
 use std::sync::Arc;
 
-use crate::config::{AppConfig, AuthConfig, RequestInfo, TenantConfig};
+use crate::backend::ScimBackend;
+use crate::config::{
+    is_routable_token, AppConfig, AuthConfig, CompatibilityConfig, RequestInfo, TenantConfig,
+    BEARER_ROUTING_AUTH_TYPE,
+};
 use crate::error::scim_error_response;
+use crate::token_routing::{routing_key, TokenRouter};
+
+/// State of [`auth_middleware`]
+#[derive(Clone)]
+pub struct AuthState {
+    app_config: Arc<AppConfig>,
+    token_router: Arc<TokenRouter>,
+}
+
+impl AuthState {
+    pub fn new(app_config: Arc<AppConfig>, backend: Arc<dyn ScimBackend>) -> Self {
+        Self {
+            app_config,
+            token_router: Arc::new(TokenRouter::new(backend)),
+        }
+    }
+}
 
 /// Tenant information extracted from request
 #[derive(Debug, Clone)]
 pub struct TenantInfo {
+    /// Id of the data tenant. Under token routing this differs from
+    /// `tenant_config.id`.
     pub tenant_id: u32,
     pub tenant_config: TenantConfig,
     pub base_path: String, // Resolved absolute base URL for this tenant
+    pub compatibility: CompatibilityConfig,
 }
 
 /// Authentication middleware for SCIM endpoints
 pub async fn auth_middleware(
-    State(app_config): State<Arc<AppConfig>>,
+    State(state): State<AuthState>,
     mut request: Request,
     next: Next,
 ) -> Result<Response, (StatusCode, Json<serde_json::Value>)> {
@@ -42,24 +66,66 @@ pub async fn auth_middleware(
     }
 
     // Resolve tenant and validate authentication
-    let tenant_info = match resolve_tenant_and_authenticate(&app_config, &uri, &headers, client_ip)
+    let mut tenant_info =
+        match resolve_tenant_and_authenticate(&state.app_config, &uri, &headers, client_ip) {
+            Ok(info) => info,
+            Err(StatusCode::UNAUTHORIZED) => {
+                return Err(scim_error_response(
+                    StatusCode::UNAUTHORIZED,
+                    None,
+                    "Authentication required",
+                ));
+            }
+            Err(status) => {
+                return Err(scim_error_response(
+                    status,
+                    None,
+                    &format!("Tenant not found for path '{}'", path),
+                ));
+            }
+        };
+
+    // Only a request that reaches a SCIM route may create a tenant: unmatched
+    // paths and custom endpoints (static responses) never touch tenant data.
+    let is_custom_endpoint = tenant_info
+        .tenant_config
+        .custom_endpoints
+        .iter()
+        .any(|ep| ep.path == path);
+    if tenant_info.tenant_config.is_token_routing()
+        && !is_custom_endpoint
+        && request.extensions().get::<MatchedPath>().is_some()
     {
-        Ok(info) => info,
-        Err(StatusCode::UNAUTHORIZED) => {
-            return Err(scim_error_response(
-                StatusCode::UNAUTHORIZED,
-                None,
-                "Authentication required",
-            ));
-        }
-        Err(status) => {
-            return Err(scim_error_response(
-                status,
-                None,
-                &format!("Tenant not found for path '{}'", path),
-            ));
-        }
-    };
+        // Authentication above has already established that the token exists.
+        let token = headers
+            .get("authorization")
+            .and_then(|h| h.to_str().ok())
+            .and_then(routed_token)
+            .unwrap_or_default();
+
+        tenant_info.tenant_id = match state
+            .token_router
+            .resolve(&tenant_info.tenant_config, token)
+            .await
+        {
+            Ok(Some(id)) => id,
+            Ok(None) => {
+                return Err(scim_error_response(
+                    StatusCode::TOO_MANY_REQUESTS,
+                    None,
+                    "The maximum number of tenants has been reached",
+                ));
+            }
+            Err(e) => {
+                tracing::error!("Token routing failed: {}", e);
+                return Err(scim_error_response(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    None,
+                    "Failed to resolve the tenant",
+                ));
+            }
+        };
+    }
 
     // Store tenant info in request extensions for handlers to use
     request.extensions_mut().insert(tenant_info);
@@ -101,10 +167,22 @@ fn resolve_tenant_and_authenticate(
     // Validate authentication using the effective auth config
     validate_authentication(auth_config, auth_header)?;
 
+    // A static tenant's token must not silently open a new, empty tenant.
+    if auth_config.auth_type == BEARER_ROUTING_AUTH_TYPE
+        && auth_header
+            .and_then(routed_token)
+            .is_some_and(|token| app_config.is_static_token(token))
+    {
+        return Err(StatusCode::UNAUTHORIZED);
+    }
+
     // Resolve the absolute base URL for this tenant
     let base_url = resolve_tenant_base_url(app_config, &tenant, uri, headers);
 
+    let compatibility = app_config.get_effective_compatibility(tenant_id);
+
     Ok(TenantInfo {
+        compatibility,
         tenant_id,
         tenant_config: tenant,
         base_path: base_url,
@@ -143,6 +221,15 @@ fn resolve_tenant_id_from_request(
     }
 
     Err(StatusCode::NOT_FOUND)
+}
+
+/// The bearer token of an `Authorization` header, if it can identify a routed
+/// tenant. Surrounding spaces are trimmed so that they do not create a second
+/// tenant for the same token.
+fn routed_token(auth_header: &str) -> Option<&str> {
+    let (scheme, token) = auth_header.split_once(' ')?;
+    let token = token.trim();
+    (scheme.eq_ignore_ascii_case("bearer") && is_routable_token(token)).then_some(token)
 }
 
 /// Helper function to validate authentication using auth config
@@ -242,6 +329,16 @@ fn validate_authentication(
                 }
                 None => Err(StatusCode::UNAUTHORIZED), // No basic auth configured
             }
+        }
+        BEARER_ROUTING_AUTH_TYPE => {
+            let token = auth_header
+                .and_then(routed_token)
+                .ok_or(StatusCode::UNAUTHORIZED)?;
+            let accepted = auth_config
+                .routing
+                .as_ref()
+                .is_some_and(|routing| routing_key(routing, token).is_some());
+            accepted.then_some(()).ok_or(StatusCode::UNAUTHORIZED)
         }
         _ => {
             // Unknown authentication type

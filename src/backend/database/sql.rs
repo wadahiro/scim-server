@@ -10,7 +10,7 @@
 //!
 //! What makes that safe is what the interpolated parts *are*:
 //!
-//!   * table and index names, from a `tenant_id: u32` out of the resolved
+//!   * table and index names, from a `tenant_id: u32` (configured, or allocated by token routing) out of the resolved
 //!     tenant configuration -- an integer, so it cannot carry SQL;
 //!   * fixed keywords and placeholder indices this crate writes itself; and
 //!   * attribute paths from `sortBy` and `filter`, which

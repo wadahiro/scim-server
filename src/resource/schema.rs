@@ -393,11 +393,10 @@ fn build_schema_resources(
 }
 
 pub async fn schemas(
-    State((_storage, app_config)): State<AppState>,
+    State(_): State<AppState>,
     Extension(tenant_info): Extension<TenantInfo>,
 ) -> Result<(StatusCode, Json<Value>), (StatusCode, Json<Value>)> {
-    let tenant_id = tenant_info.tenant_id;
-    let compatibility = app_config.get_effective_compatibility(tenant_id);
+    let compatibility = tenant_info.compatibility.clone();
 
     let resources = build_schema_resources(&tenant_info, &compatibility);
 
@@ -417,12 +416,11 @@ pub async fn schemas(
 /// must tolerate colons -- axum path segments only split on `/`, so this
 /// works without any special routing configuration.
 pub async fn schema_by_id(
-    State((_storage, app_config)): State<AppState>,
+    State(_): State<AppState>,
     Extension(tenant_info): Extension<TenantInfo>,
     axum::extract::Path(id): axum::extract::Path<String>,
 ) -> Result<(StatusCode, Json<Value>), (StatusCode, Json<Value>)> {
-    let tenant_id = tenant_info.tenant_id;
-    let compatibility = app_config.get_effective_compatibility(tenant_id);
+    let compatibility = tenant_info.compatibility.clone();
 
     let resources = build_schema_resources(&tenant_info, &compatibility);
 

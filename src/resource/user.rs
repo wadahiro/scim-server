@@ -146,7 +146,7 @@ fn create_filtered_user_list_response(
 
 // Multi-tenant handlers with tenant_id extraction and validation
 pub async fn create_user(
-    State((backend, app_config)): State<AppState>,
+    State((backend, _)): State<AppState>,
     Extension(tenant_info): Extension<TenantInfo>,
     Query(params): Query<HashMap<String, String>>,
     ScimJson(payload): ScimJson<serde_json::Value>,
@@ -196,7 +196,7 @@ pub async fn create_user(
             fix_user_refs(&tenant_info, &mut created_user);
 
             // Apply compatibility transformations based on tenant settings
-            let compatibility = app_config.get_effective_compatibility(tenant_id);
+            let compatibility = tenant_info.compatibility.clone();
             created_user = crate::utils::convert_user_datetime_for_response(
                 created_user,
                 &compatibility.meta_datetime_format,
@@ -277,7 +277,7 @@ pub async fn create_user(
 }
 
 pub async fn get_user(
-    State((backend, app_config)): State<AppState>,
+    State((backend, _)): State<AppState>,
     Extension(tenant_info): Extension<TenantInfo>,
     headers: HeaderMap,
     uri: Uri,
@@ -304,7 +304,7 @@ pub async fn get_user(
     );
 
     // Get compatibility settings for this tenant to determine if we should include groups
-    let compatibility = app_config.get_effective_compatibility(tenant_id);
+    let compatibility = tenant_info.compatibility.clone();
 
     // Optimize: Only fetch groups if needed based on attribute filtering and compatibility
     let should_include_groups = should_fetch_external_attributes(
@@ -430,7 +430,7 @@ pub async fn search_users_post(
 }
 
 async fn search_users_with_params(
-    State((backend, app_config)): State<AppState>,
+    State((backend, _)): State<AppState>,
     Extension(tenant_info): Extension<TenantInfo>,
     params: HashMap<String, String>,
 ) -> Result<(StatusCode, Json<ScimListResponse>), (StatusCode, Json<serde_json::Value>)> {
@@ -449,7 +449,7 @@ async fn search_users_with_params(
     );
 
     // Get compatibility settings for this tenant
-    let compatibility = app_config.get_effective_compatibility(tenant_id);
+    let compatibility = tenant_info.compatibility.clone();
 
     // Optimize: Only fetch groups if needed based on attribute filtering and compatibility
     let should_include_groups = should_fetch_external_attributes(
@@ -648,7 +648,7 @@ async fn search_users_with_params(
 }
 
 pub async fn update_user(
-    State((backend, app_config)): State<AppState>,
+    State((backend, _)): State<AppState>,
     Extension(tenant_info): Extension<TenantInfo>,
     headers: HeaderMap,
     uri: Uri,
@@ -748,7 +748,7 @@ pub async fn update_user(
             fix_user_refs(&tenant_info, &mut updated_user);
 
             // Apply compatibility transformations based on tenant settings
-            let compatibility = app_config.get_effective_compatibility(tenant_id);
+            let compatibility = tenant_info.compatibility.clone();
             updated_user = crate::utils::convert_user_datetime_for_response(
                 updated_user,
                 &compatibility.meta_datetime_format,
@@ -875,7 +875,7 @@ pub async fn delete_user(
 }
 
 pub async fn patch_user(
-    State((backend, app_config)): State<AppState>,
+    State((backend, _)): State<AppState>,
     Extension(tenant_info): Extension<TenantInfo>,
     headers: HeaderMap,
     uri: Uri,
@@ -941,7 +941,7 @@ pub async fn patch_user(
     }
 
     // Get compatibility settings for PATCH operation validation
-    let compatibility = app_config.get_effective_compatibility(tenant_id);
+    let compatibility = tenant_info.compatibility.clone();
 
     // Validate PATCH operations based on compatibility settings
     // Only reject operations that are explicitly disabled
@@ -1031,7 +1031,7 @@ pub async fn patch_user(
             fix_user_refs(&tenant_info, &mut user);
 
             // Apply compatibility transformations based on tenant settings
-            let compatibility = app_config.get_effective_compatibility(tenant_id);
+            let compatibility = tenant_info.compatibility.clone();
             user = crate::utils::convert_user_datetime_for_response(
                 user,
                 &compatibility.meta_datetime_format,

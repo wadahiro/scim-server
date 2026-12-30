@@ -35,6 +35,20 @@ pub trait Backend: Send + Sync {
     /// Initialize tenant-specific schemas/tables if needed
     async fn init_tenant(&self, tenant_id: u32) -> AppResult<()>;
 
+    /// Create the table that maps tokens to data tenants. Only called when
+    /// some tenant uses token routing.
+    async fn init_token_routing(&self) -> AppResult<()>;
+
+    /// Return the sequence number of `(tenant_config_id, tenant_key)`,
+    /// allocating one if the pair is new. `None` means the pair is new and
+    /// `tenant_config_id` already has `max_tenants` of them.
+    async fn find_or_create_routed_tenant(
+        &self,
+        tenant_config_id: u32,
+        tenant_key: &str,
+        max_tenants: u32,
+    ) -> AppResult<Option<i64>>;
+
     /// Clean up resources when storage is no longer needed
     #[allow(dead_code)]
     async fn cleanup(&self) -> AppResult<()> {

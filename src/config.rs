@@ -126,6 +126,66 @@ pub struct AuthConfig {
     pub auth_type: String,
     pub token: Option<String>,
     pub basic: Option<BasicAuthConfig>,
+    /// Options for `type: bearer_routing`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub routing: Option<TokenRoutingConfig>,
+}
+
+/// `auth.type` under which every distinct bearer token gets its own data.
+pub const BEARER_ROUTING_AUTH_TYPE: &str = "bearer_routing";
+
+/// Finite, because any client that can reach the server creates three tables
+/// with its first request.
+pub const DEFAULT_MAX_ROUTED_TENANTS: u32 = 1000;
+
+/// Data tenant ids allocated by token routing start above this value, and
+/// configured tenant ids must stay below it while token routing is in use.
+pub const ROUTED_TENANT_ID_BASE: u32 = 1_000_000_000;
+
+#[derive(Debug, Deserialize, Serialize, Clone, Default)]
+#[serde(deny_unknown_fields)]
+pub struct TokenRoutingConfig {
+    /// The tenants and the only tokens accepted for them. Exactly one of this
+    /// and `accept_any_token` must be set.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tenants: Option<Vec<RoutedTenantConfig>>,
+    /// Accept every bearer token, which amounts to no authentication. For
+    /// development and testing only.
+    #[serde(default)]
+    pub accept_any_token: bool,
+    /// Limit on distinct tokens under `accept_any_token`.
+    #[serde(default)]
+    pub max_tenants: Option<u32>,
+}
+
+/// A tenant of a token routing entry. Its data belongs to `name` and not to a
+/// token, so that credentials can be rotated.
+#[derive(Debug, Deserialize, Serialize, Clone)]
+#[serde(deny_unknown_fields)]
+pub struct RoutedTenantConfig {
+    pub name: String,
+    pub tokens: Vec<String>,
+}
+
+/// Longest name of a routed tenant.
+pub const MAX_ROUTED_NAME_LENGTH: usize = 64;
+
+fn is_routed_tenant_name(name: &str) -> bool {
+    !name.is_empty()
+        && name.len() <= MAX_ROUTED_NAME_LENGTH
+        && name
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-' || c == '_')
+}
+
+/// Longest token accepted by token routing.
+pub const MAX_ROUTED_TOKEN_LENGTH: usize = 4096;
+
+/// Whether `token` can identify a routed tenant.
+pub fn is_routable_token(token: &str) -> bool {
+    !token.is_empty()
+        && token.len() <= MAX_ROUTED_TOKEN_LENGTH
+        && token.chars().all(|c| c.is_ascii_graphic())
 }
 
 #[derive(Debug, Deserialize, Serialize, Clone)]
@@ -309,6 +369,29 @@ impl CustomEndpoint {
 }
 
 impl TenantConfig {
+    pub fn is_token_routing(&self) -> bool {
+        self.auth.auth_type == BEARER_ROUTING_AUTH_TYPE
+    }
+
+    /// Whether this is a token routing tenant that anyone can access.
+    pub fn accepts_any_token(&self) -> bool {
+        self.is_token_routing()
+            && self
+                .auth
+                .routing
+                .as_ref()
+                .is_some_and(|r| r.accept_any_token)
+    }
+
+    /// How many distinct tokens may be recorded under `accept_any_token`.
+    pub fn max_routed_tenants(&self) -> u32 {
+        match &self.auth.routing {
+            Some(r) if r.accept_any_token => r.max_tenants.unwrap_or(DEFAULT_MAX_ROUTED_TENANTS),
+            // The configured tenants are the limit.
+            _ => u32::MAX,
+        }
+    }
+
     /// Compute the route path prefix this tenant registers its SCIM routes
     /// under (`{base}/Users`, `{base}/Groups`, ...).
     ///
@@ -661,6 +744,18 @@ impl TenantConfig {
 }
 
 impl AppConfig {
+    pub fn uses_token_routing(&self) -> bool {
+        self.tenants.iter().any(TenantConfig::is_token_routing)
+    }
+
+    /// Whether `token` is the fixed token of some static tenant.
+    pub fn is_static_token(&self, token: &str) -> bool {
+        self.tenants.iter().any(|t| {
+            matches!(t.auth.auth_type.as_str(), "bearer" | "token")
+                && t.auth.token.as_deref() == Some(token)
+        })
+    }
+
     /// Load configuration from YAML file
     pub fn load_from_file<P: AsRef<Path>>(config_path: P) -> Result<Self, String> {
         let path = config_path.as_ref();
@@ -712,6 +807,7 @@ impl AppConfig {
                     auth_type: "unauthenticated".to_string(),
                     token: None,
                     basic: None,
+                    routing: None,
                 },
                 override_base_url: None, // Use auto-constructed URL for zero-config mode
                 custom_endpoints: vec![],
@@ -835,6 +931,11 @@ impl AppConfig {
 
     /// Get effective compatibility configuration for a tenant
     ///
+    /// `tenant_id` is the id written in the configuration. Request handlers
+    /// use `TenantInfo::compatibility` instead, because under token routing
+    /// their tenant id is an allocated one that matches no configured tenant.
+    ///
+    ///
     /// The tenant's `compatibility` block (if present) is merged
     /// field-by-field over the global `compatibility` block: a field the
     /// tenant left unspecified inherits the global value, and only fields
@@ -853,7 +954,13 @@ impl AppConfig {
 /// Every `auth.type` value `src/auth.rs`'s `validate_authentication` matches
 /// on. Kept as the single source of truth for "what auth types exist" so
 /// validation can never drift from what the middleware actually accepts.
-const VALID_AUTH_TYPES: [&str; 4] = ["unauthenticated", "bearer", "token", "basic"];
+const VALID_AUTH_TYPES: [&str; 5] = [
+    "unauthenticated",
+    "bearer",
+    "token",
+    "basic",
+    BEARER_ROUTING_AUTH_TYPE,
+];
 
 /// Every `meta_datetime_format` value `src/utils.rs` recognizes.
 const VALID_META_DATETIME_FORMATS: [&str; 2] = ["rfc3339", "epoch"];
@@ -893,6 +1000,72 @@ impl std::fmt::Display for ConfigValidationErrors {
 
 impl std::error::Error for ConfigValidationErrors {}
 
+/// Validate the `auth.routing:` block of a `bearer_routing` tenant. Messages
+/// name a token by its position so that no token reaches the logs.
+fn validate_token_routing_options(
+    routing: Option<&TokenRoutingConfig>,
+    context: &str,
+    errors: &mut Vec<String>,
+) {
+    let tenants = routing.and_then(|r| r.tenants.as_ref());
+    let accept_any = routing.is_some_and(|r| r.accept_any_token);
+    let max_tenants = routing.and_then(|r| r.max_tenants);
+
+    if tenants.is_some() == accept_any {
+        errors.push(format!(
+            "{}: auth.type \"{}\" requires exactly one of auth.routing.tenants and auth.routing.accept_any_token: true",
+            context, BEARER_ROUTING_AUTH_TYPE
+        ));
+    }
+    if max_tenants.is_some() && !accept_any {
+        errors.push(format!(
+            "{}: auth.routing.max_tenants is only valid with accept_any_token: true",
+            context
+        ));
+    }
+    if max_tenants == Some(0) {
+        errors.push(format!(
+            "{}: auth.routing.max_tenants must be at least 1",
+            context
+        ));
+    }
+
+    let Some(tenants) = tenants else {
+        return;
+    };
+    if tenants.is_empty() {
+        errors.push(format!("{}: auth.routing.tenants is empty", context));
+    }
+    let mut names = std::collections::HashSet::new();
+    let mut tokens = std::collections::HashSet::new();
+    for (position, tenant) in tenants.iter().enumerate() {
+        let location = format!("{}: auth.routing.tenants[{}]", context, position);
+        if !is_routed_tenant_name(&tenant.name) {
+            errors.push(format!(
+                "{}.name must be 1 to {} characters of a-z, 0-9, '-' and '_'",
+                location, MAX_ROUTED_NAME_LENGTH
+            ));
+        }
+        if !names.insert(&tenant.name) {
+            errors.push(format!("{}.name is a duplicate", location));
+        }
+        if tenant.tokens.is_empty() {
+            errors.push(format!("{}.tokens is empty", location));
+        }
+        for (index, token) in tenant.tokens.iter().enumerate() {
+            if !is_routable_token(token) {
+                errors.push(format!(
+                    "{}.tokens[{}] must be 1 to {} visible ASCII characters",
+                    location, index, MAX_ROUTED_TOKEN_LENGTH
+                ));
+            }
+            if !tokens.insert(token) {
+                errors.push(format!("{}.tokens[{}] is a duplicate", location, index));
+            }
+        }
+    }
+}
+
 /// Validate a single `auth:` block, appending every problem found to
 /// `errors`. `context` names where this auth block lives (e.g. `"tenant id
 /// 1"` or `"tenant id 1's custom endpoint \"/health\""`) so each message is
@@ -904,6 +1077,21 @@ fn validate_auth_config(auth: &AuthConfig, context: &str, errors: &mut Vec<Strin
             context, auth.auth_type, VALID_AUTH_TYPES
         ));
         return;
+    }
+
+    if auth.auth_type == BEARER_ROUTING_AUTH_TYPE {
+        if auth.token.is_some() || auth.basic.is_some() {
+            errors.push(format!(
+                "{}: auth.type \"{}\" accepts any bearer token; remove token / basic",
+                context, auth.auth_type
+            ));
+        }
+        validate_token_routing_options(auth.routing.as_ref(), context, errors);
+    } else if auth.routing.is_some() {
+        errors.push(format!(
+            "{}: auth.routing is only valid with auth.type \"{}\"",
+            context, BEARER_ROUTING_AUTH_TYPE
+        ));
     }
 
     match auth.auth_type.as_str() {
@@ -952,6 +1140,7 @@ impl AppConfig {
         }
 
         self.validate_custom_endpoints_global(&mut errors);
+        self.validate_token_routing(&mut errors);
         self.validate_meta_datetime_formats(&mut errors);
 
         if errors.is_empty() {
@@ -1099,6 +1288,12 @@ impl AppConfig {
                 ));
             }
             if let Some(auth) = &endpoint.auth {
+                if auth.auth_type == BEARER_ROUTING_AUTH_TYPE {
+                    errors.push(format!(
+                        "tenant id {}'s custom endpoint {:?}: auth.type \"{}\" can only be set on a tenant",
+                        tenant.id, endpoint.path, BEARER_ROUTING_AUTH_TYPE
+                    ));
+                }
                 validate_auth_config(
                     auth,
                     &format!(
@@ -1154,6 +1349,68 @@ impl AppConfig {
                     }
                     None => {
                         seen_custom_paths.insert(endpoint.path.clone(), tenant.id);
+                    }
+                }
+            }
+        }
+    }
+
+    /// Rules that apply once any tenant uses token routing.
+    fn validate_token_routing(&self, errors: &mut Vec<String>) {
+        if !self.uses_token_routing() {
+            return;
+        }
+
+        for tenant in &self.tenants {
+            let routed = tenant
+                .auth
+                .routing
+                .as_ref()
+                .and_then(|r| r.tenants.as_ref());
+            for (position, routed) in routed.into_iter().flatten().enumerate() {
+                for (index, token) in routed.tokens.iter().enumerate() {
+                    if self.is_static_token(token) {
+                        errors.push(format!(
+                            "tenant id {}: auth.routing.tenants[{}].tokens[{}] is already a static tenant's token",
+                            tenant.id, position, index
+                        ));
+                    }
+                }
+            }
+
+            if tenant.id >= ROUTED_TENANT_ID_BASE {
+                errors.push(format!(
+                    "tenant id {}: ids from {} are reserved for token routing",
+                    tenant.id, ROUTED_TENANT_ID_BASE
+                ));
+            }
+        }
+
+        // A plain string prefix, not a path-segment one, because
+        // `TenantConfig::matches_request` matches requests that way.
+        for routing in self.tenants.iter().filter(|t| t.is_token_routing()) {
+            let routing_base = routing.route_base_path();
+            for other in self.tenants.iter().filter(|t| t.id != routing.id) {
+                let other_base = other.route_base_path();
+                // Equal paths are already reported by `validate_tenant_paths`;
+                // two routing tenants are reported once.
+                let reported_elsewhere = other_base == routing_base
+                    || (other.is_token_routing() && other.id < routing.id);
+                if !reported_elsewhere
+                    && (other_base.starts_with(&routing_base)
+                        || routing_base.starts_with(&other_base))
+                {
+                    errors.push(format!(
+                        "tenant id {} (path {:?}) overlaps token routing tenant id {} (path {:?})",
+                        other.id, other.path, routing.id, routing.path
+                    ));
+                }
+                for endpoint in &other.custom_endpoints {
+                    if endpoint.path.starts_with(&format!("{}/", routing_base)) {
+                        errors.push(format!(
+                            "tenant id {}: custom_endpoints path {:?} is inside token routing tenant id {}'s path",
+                            other.id, endpoint.path, routing.id
+                        ));
                     }
                 }
             }
@@ -1258,6 +1515,7 @@ mod tests {
                         auth_type: "bearer".to_string(),
                         token: Some("example_token_123".to_string()),
                         basic: None,
+                        routing: None,
                     },
                     override_base_url: None,
                     custom_endpoints: vec![],
@@ -1272,6 +1530,7 @@ mod tests {
                         auth_type: "bearer".to_string(),
                         token: Some("acme_scim_token_456".to_string()),
                         basic: None,
+                        routing: None,
                     },
                     override_base_url: None,
                     custom_endpoints: vec![],
@@ -1362,6 +1621,7 @@ tenants:
                         username: "testuser".to_string(),
                         password: "testpass".to_string(),
                     }),
+                    routing: None,
                 },
                 override_base_url: None,
                 custom_endpoints: vec![],
@@ -1554,6 +1814,7 @@ tenants:
                     auth_type: "bearer".to_string(),
                     token: Some("forwarded_token".to_string()),
                     basic: None,
+                    routing: None,
                 },
                 override_base_url: None,
                 custom_endpoints: vec![],
@@ -1611,6 +1872,7 @@ tenants:
                         username: "xfwd_user".to_string(),
                         password: "xfwd_pass".to_string(),
                     }),
+                    routing: None,
                 },
                 override_base_url: None,
                 custom_endpoints: vec![],
@@ -1749,6 +2011,7 @@ tenants:
                 auth_type: "unauthenticated".to_string(),
                 token: None,
                 basic: None,
+                routing: None,
             },
             override_base_url: Some("https://custom.example.com".to_string()),
             custom_endpoints: vec![],
@@ -1778,6 +2041,7 @@ tenants:
                 auth_type: "bearer".to_string(),
                 token: Some("token123".to_string()),
                 basic: None,
+                routing: None,
             },
             override_base_url: None,
             custom_endpoints: vec![],
@@ -1800,6 +2064,7 @@ tenants:
                     username: "admin".to_string(),
                     password: "pass".to_string(),
                 }),
+                routing: None,
             },
             override_base_url: None,
             custom_endpoints: vec![],
@@ -1832,6 +2097,7 @@ tenants:
                 auth_type: "bearer".to_string(),
                 token: Some("secure_token".to_string()),
                 basic: None,
+                routing: None,
             },
             override_base_url: None,
             custom_endpoints: vec![],
