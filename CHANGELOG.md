@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.1](https://github.com/wadahiro/scim-server/compare/v0.6.0...v0.6.1) (2026-12-30)
+
+
+### Bug Fixes
+
+* **auth:** let accept_any_token accept a static tenant's token ([#82](https://github.com/wadahiro/scim-server/issues/82)) ([8ce6114](https://github.com/wadahiro/scim-server/commit/8ce6114bafb53abc565741748522b05cf7dc0443))
+
 ## [0.6.0](https://github.com/wadahiro/scim-server/compare/v0.5.0...v0.6.0) (2026-12-30)
 
 
