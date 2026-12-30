@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.6.0](https://github.com/wadahiro/scim-server/compare/v0.5.0...v0.6.0) (2026-12-30)
+
+
+### Features
+
+* **auth:** support tenants selected by bearer token on a shared URL ([fb0be2a](https://github.com/wadahiro/scim-server/commit/fb0be2a081119f783cabf4855d2fe687b9ee973e))
+* **auth:** support tenants selected by bearer token on a shared URL ([ebd0919](https://github.com/wadahiro/scim-server/commit/ebd0919ef84c3dd34aa3dd7288f3a76d78c54585))
+
+
+### Dependencies
+
+* update serde_json to 1.0.157 for three advisories ([51a5e23](https://github.com/wadahiro/scim-server/commit/51a5e2348576ec0434fa116956e4c5a72d207d8b))
+
 ## [0.5.0](https://github.com/wadahiro/scim-server/compare/v0.4.2...v0.5.0) (2026-12-02)
 
 
