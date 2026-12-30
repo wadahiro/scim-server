@@ -4,6 +4,7 @@ pub mod group_delete_impl;
 pub mod group_insert_impl;
 pub mod group_read_impl;
 pub mod group_update_impl;
+pub mod routing;
 pub mod schema;
 pub mod user_delete_impl;
 pub mod user_insert_impl;

@@ -123,6 +123,22 @@ tenants:
         status_code: 200
         content_type: "text/plain"
 
+  # Bearer token routing: one URL, the bearer token selects the tenant,
+  # as some SCIM services do (see README).
+  # - id: 70
+  #   path: "/routed/scim/v2"
+  #   auth:
+  #     type: "bearer_routing"
+  #     routing:
+  #       tenants:                   # only these tokens are accepted
+  #         - name: "tenant-a"       # the data belongs to the name
+  #           tokens:                # add a second one while rotating
+  #             - "${TENANT_A_TOKEN:-tenant-a-token}"
+  #       # Or, instead of tenants:
+  #       # WARNING: not authentication. Anyone can access. Development and testing only.
+  #       # accept_any_token: true
+  #       # max_tenants: 1000
+
 # Global compatibility settings (can be overridden per tenant)
 compatibility:
   meta_datetime_format: "rfc3339"              # "rfc3339" (standard) or "epoch" (milliseconds)

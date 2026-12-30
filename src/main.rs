@@ -17,11 +17,15 @@ mod password;
 mod resource;
 mod schema;
 mod startup;
+mod token_routing;
 mod utils;
 
 use backend::database::DatabaseBackendConfig;
 use backend::{BackendFactory, ScimBackend};
 use config::AppConfig;
+
+const ANY_TOKEN_WARNING: &str =
+    "⚠️  accept_any_token: anyone can access this tenant. For development and testing only; never use it with real data.";
 
 #[derive(Parser, Debug)]
 #[command(name = "scim-server")]
@@ -88,8 +92,17 @@ async fn setup_backend(
 
     // Initialize tenant schemas using the same backend instance
     for tenant in &app_config.tenants {
+        // A token routing tenant holds no data itself; its data tenants are
+        // created by the first request carrying each token.
+        if tenant.is_token_routing() {
+            continue;
+        }
         backend.init_tenant(tenant.id).await?;
         println!("✅ Initialized backend for tenant: {}", tenant.id);
+    }
+    if app_config.uses_token_routing() {
+        backend.init_token_routing().await?;
+        println!("✅ Initialized token routing");
     }
 
     Ok(backend)
@@ -158,6 +171,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 "     - id {}: {} (auth: {})",
                 tenant.id, tenant.path, tenant.auth.auth_type
             );
+            if tenant.accepts_any_token() {
+                println!("       {}", ANY_TOKEN_WARNING);
+            }
         }
         return Ok(());
     }
@@ -235,7 +251,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let app = app::build_router(&app_config)
         .layer(middleware::from_fn(logging::logging_middleware))
         .layer(middleware::from_fn_with_state(
-            app_config_arc.clone(),
+            auth::AuthState::new(app_config_arc.clone(), backend.clone()),
             auth::auth_middleware,
         ))
         .with_state((backend, app_config_arc.clone()));
@@ -281,6 +297,17 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         "    🔒 Authentication: HTTP Basic (user: {})",
                         basic.username
                     );
+                }
+            }
+            config::BEARER_ROUTING_AUTH_TYPE => {
+                if tenant.accepts_any_token() {
+                    println!(
+                        "    🔀 Authentication: Bearer token routing (up to {} tenants)",
+                        tenant.max_routed_tenants()
+                    );
+                    println!("    {}", ANY_TOKEN_WARNING);
+                } else {
+                    println!("    🔀 Authentication: Bearer token routing (listed tokens only)");
                 }
             }
             "unauthenticated" => {

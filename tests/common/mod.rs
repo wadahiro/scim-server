@@ -98,7 +98,7 @@ pub async fn setup_test_app(app_config: AppConfig) -> Result<Router, Box<dyn std
 
     let app = scim_server::app::build_router(&app_config)
         .layer(middleware::from_fn_with_state(
-            app_config_arc.clone(),
+            scim_server::auth::AuthState::new(app_config_arc.clone(), backend.clone()),
             scim_server::auth::auth_middleware,
         ))
         .with_state((backend, app_config_arc));
@@ -118,7 +118,7 @@ pub async fn setup_postgres_test_app(
 
     let app = scim_server::app::build_router(&app_config)
         .layer(middleware::from_fn_with_state(
-            app_config_arc.clone(),
+            scim_server::auth::AuthState::new(app_config_arc.clone(), backend.clone()),
             scim_server::auth::auth_middleware,
         ))
         .with_state((backend, app_config_arc));
@@ -189,6 +189,7 @@ pub fn create_test_app_config() -> AppConfig {
                     auth_type: "unauthenticated".to_string(),
                     token: None,
                     basic: None,
+                    routing: None,
                 },
                 host: None,
                 host_resolution: None,
@@ -203,6 +204,7 @@ pub fn create_test_app_config() -> AppConfig {
                     auth_type: "unauthenticated".to_string(),
                     token: None,
                     basic: None,
+                    routing: None,
                 },
                 host: None,
                 host_resolution: None,
@@ -217,6 +219,7 @@ pub fn create_test_app_config() -> AppConfig {
                     auth_type: "unauthenticated".to_string(),
                     token: None,
                     basic: None,
+                    routing: None,
                 },
                 host: None,
                 host_resolution: None,
@@ -254,6 +257,7 @@ pub fn create_token_auth_config() -> AppConfig {
                 auth_type: "token".to_string(),
                 token: Some("test-token-123".to_string()),
                 basic: None,
+                routing: None,
             },
             override_base_url: None,
             custom_endpoints: vec![],
@@ -287,6 +291,7 @@ pub fn create_bearer_auth_config() -> AppConfig {
                 auth_type: "bearer".to_string(),
                 token: Some("test-token-123".to_string()),
                 basic: None,
+                routing: None,
             },
             override_base_url: None,
             custom_endpoints: vec![],

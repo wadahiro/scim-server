@@ -69,6 +69,7 @@ async fn test_custom_endpoints_are_unaffected_by_fallback() {
                 auth_type: "unauthenticated".to_string(),
                 token: None,
                 basic: None,
+                routing: None,
             },
             override_base_url: None,
             custom_endpoints: vec![CustomEndpoint {

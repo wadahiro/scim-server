@@ -334,6 +334,25 @@ auth:
 - **WARNING**: Never use in production environments
 - **Perfect for local development and testing**
 
+#### Bearer Token Routing
+Multi-tenancy where all tenants share one URL and the bearer token selects the tenant. Each tenant's data is created by its first request. `accept_any_token` is an addition for using this server as a development server. Set exactly one of `tenants` and `accept_any_token`:
+```yaml
+auth:
+  type: "bearer_routing"
+  routing:
+    tenants:                    # only these tokens are accepted
+      - name: "tenant-a"        # the data belongs to the name
+        tokens:                 # several during a rotation
+          - "${TENANT_A_TOKEN}"
+    # accept_any_token: true    # development and testing only
+    # max_tenants: 1000         # accept_any_token only; default 1000, then 429
+```
+- **Usage**: `Authorization: Bearer <token>`
+- **WARNING**: `accept_any_token: true` is not authentication. Anyone who can reach the server can access the path.
+- **Storage**: `scim_routed_tenants` maps the tenant `id` and a key, `name:<name>` or under `accept_any_token` `sha256:<hex>`, to the data. Tokens are never stored. Data tables are `t{1000000000+seq}_*`, so configured ids must stay below 1000000000 while routing is used.
+- **Implementation**: `src/token_routing.rs`; the middleware resolves `TenantInfo.tenant_id` (data) separately from `tenant_config.id` (configuration), and handlers read `TenantInfo.compatibility`.
+- **Paths**: a routing tenant's path must not be a string prefix of another tenant's path, or the reverse.
+
 ### Host Resolution
 
 The server supports multiple methods for resolving the host in multi-tenant environments:

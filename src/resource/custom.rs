@@ -21,7 +21,7 @@ pub async fn handle_custom_endpoint(
     if let Some((tenant, endpoint)) = app_config.find_custom_endpoint(path) {
         // Verify tenant matches (this should always be true if auth middleware worked correctly)
         if let Some(info) = tenant_info {
-            if info.tenant_id != tenant.id {
+            if info.tenant_config.id != tenant.id {
                 return (StatusCode::FORBIDDEN, "Tenant mismatch").into_response();
             }
         } else {

@@ -317,6 +317,60 @@ auth:
   type: "unauthenticated"
 ```
 
+#### Bearer Token Routing
+Multi-tenancy where all tenants share one URL and the bearer token selects the tenant, as some SCIM services do. Each tenant has its own data, created by its first request. Set exactly one of `tenants` and `accept_any_token`.
+
+List the tenants and their tokens:
+```yaml
+tenants:
+  - id: 2
+    path: "/routed/scim/v2"
+    auth:
+      type: "bearer_routing"
+      routing:
+        tenants:
+          - name: "tenant-a"
+            tokens:
+              - "${TENANT_A_TOKEN}"
+          - name: "tenant-b"
+            tokens:
+              - "${TENANT_B_TOKEN}"
+    compatibility:          # applies to every tenant under this entry
+      include_user_groups: false
+```
+The data belongs to `name` (1 to 64 characters of `a-z`, `0-9`, `-`, `_`), not to a token. A token that is not listed gets `401`.
+
+To rotate a token without losing data:
+
+1. Add the new token to the tenant's `tokens` and restart. Both tokens now work.
+2. Switch the client to the new token.
+3. Delete the line of the old token and restart. It now gets `401`. Delete the line rather than commenting it out: `${VAR}` is expanded in comments too.
+
+To revoke a token, delete its line and restart. Removing a whole tenant keeps its data, which is visible again under the same `name`. Renaming a tenant starts an empty one.
+
+Accept any token (**development and testing only**). When scim-server is used as a development server, each client gets its own data by choosing a token, without a configuration change:
+```yaml
+auth:
+  type: "bearer_routing"
+  routing:
+    accept_any_token: true
+    max_tenants: 1000       # optional, default 1000
+```
+
+> **⚠️ Warning: `accept_any_token: true` is not authentication.** Anyone who can reach the server can read and write under this path, and can create data. A mistyped token is accepted and sees an empty data set. Use it only for development and testing, never with real user data and never on a network you do not trust.
+
+Usage: `Authorization: Bearer <token>`
+
+- Once `max_tenants` distinct tokens have been seen under `accept_any_token`, new tokens get `429`; known tokens keep working.
+- Under `accept_any_token` the token is the identity of its data, so a new token starts empty. Data does not carry over between `accept_any_token` and `tenants`.
+- Tokens are never stored. The `scim_routed_tenants` table records the `name`, or under `accept_any_token` the SHA-256 hash of the token. Back that table up together with the data tables.
+- The tenant `id` is part of the stored mapping. Changing it makes every tenant start empty, and reusing the `id` of a removed routing tenant inherits that tenant's data.
+- Changing `path` keeps the data.
+- A routing tenant's path must not be a prefix of another tenant's path, or the reverse, compared as plain strings: `/scim/v2` and `/scim/v2-routed` also conflict. A token configured on a static tenant gets `401` here.
+- While any tenant uses routing, configured tenant ids must be below `1000000000`.
+- Data is persisted only if the database is: with `url: ":memory:"` it is lost on restart.
+- There is no API to delete a routed tenant's data.
+
 ### Host Resolution
 
 The server supports multiple methods for resolving the host in multi-tenant environments:

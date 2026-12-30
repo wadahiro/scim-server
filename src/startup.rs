@@ -40,7 +40,10 @@ pub async fn initialize_tenant_schemas(config: &AppConfig) -> AppResult<()> {
     let backend = BackendFactory::create(&backend_config).await?;
 
     // Initialize schemas for each tenant
-    for tenant in &config.tenants {
+    if config.uses_token_routing() {
+        backend.init_token_routing().await?;
+    }
+    for tenant in config.tenants.iter().filter(|t| !t.is_token_routing()) {
         backend.init_tenant(tenant.id).await?;
         println!("✅ Initialized backend for tenant: {}", tenant.id);
     }

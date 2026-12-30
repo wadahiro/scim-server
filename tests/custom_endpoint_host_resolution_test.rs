@@ -35,6 +35,7 @@ async fn test_custom_endpoint_basic_with_tenant_isolation() {
                     auth_type: "unauthenticated".to_string(),
                     token: None,
                     basic: None,
+                    routing: None,
                 },
                 host: None,
                 host_resolution: None,
@@ -55,6 +56,7 @@ async fn test_custom_endpoint_basic_with_tenant_isolation() {
                     auth_type: "unauthenticated".to_string(),
                     token: None,
                     basic: None,
+                    routing: None,
                 },
                 host: None,
                 host_resolution: None,
@@ -111,6 +113,7 @@ async fn test_tenant_config_supports_route() {
             auth_type: "unauthenticated".to_string(),
             token: None,
             basic: None,
+            routing: None,
         },
         host: Some("api.example.com".to_string()),
         host_resolution: Some(HostResolutionConfig {

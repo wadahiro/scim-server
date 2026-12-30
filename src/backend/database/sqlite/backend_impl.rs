@@ -151,6 +151,19 @@ impl Backend for SqliteBackend {
     async fn init_tenant(&self, tenant_id: u32) -> AppResult<()> {
         super::schema::init_tenant_schema(&self.pool, tenant_id).await
     }
+
+    async fn init_token_routing(&self) -> AppResult<()> {
+        super::routing::init(&self.pool).await
+    }
+
+    async fn find_or_create_routed_tenant(
+        &self,
+        tenant_config_id: u32,
+        tenant_key: &str,
+        max_tenants: u32,
+    ) -> AppResult<Option<i64>> {
+        super::routing::find_or_create(&self.pool, tenant_config_id, tenant_key, max_tenants).await
+    }
 }
 
 #[async_trait]

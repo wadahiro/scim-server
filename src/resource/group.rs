@@ -323,7 +323,7 @@ fn create_filtered_group_list_response(
 
 // Multi-tenant handlers with tenant_id extraction and validation
 pub async fn create_group(
-    State((backend, app_config)): State<AppState>,
+    State((backend, _)): State<AppState>,
     Extension(tenant_info): Extension<TenantInfo>,
     Query(params): Query<HashMap<String, String>>,
     ScimJson(payload): ScimJson<serde_json::Value>,
@@ -376,7 +376,7 @@ pub async fn create_group(
             fix_group_refs(&tenant_info, &mut created_group);
 
             // Apply compatibility transformations based on tenant settings
-            let compatibility = app_config.get_effective_compatibility(tenant_id);
+            let compatibility = tenant_info.compatibility.clone();
             created_group = crate::utils::convert_group_datetime_for_response(
                 created_group,
                 &compatibility.meta_datetime_format,
@@ -442,7 +442,7 @@ pub async fn create_group(
 }
 
 pub async fn get_group(
-    State((backend, app_config)): State<AppState>,
+    State((backend, _)): State<AppState>,
     Extension(tenant_info): Extension<TenantInfo>,
     headers: HeaderMap,
     uri: Uri,
@@ -476,7 +476,7 @@ pub async fn get_group(
             fix_group_refs(&tenant_info, &mut group);
 
             // Apply compatibility transformations based on tenant settings
-            let compatibility = app_config.get_effective_compatibility(tenant_id);
+            let compatibility = tenant_info.compatibility.clone();
             group = crate::utils::convert_group_datetime_for_response(
                 group,
                 &compatibility.meta_datetime_format,
@@ -577,7 +577,7 @@ pub async fn search_groups_post(
 }
 
 async fn search_groups_with_params(
-    State((backend, app_config)): State<AppState>,
+    State((backend, _)): State<AppState>,
     Extension(tenant_info): Extension<TenantInfo>,
     params: HashMap<String, String>,
 ) -> Result<(StatusCode, Json<ScimListResponse>), (StatusCode, Json<serde_json::Value>)> {
@@ -596,7 +596,7 @@ async fn search_groups_with_params(
     );
 
     // Get compatibility settings for this tenant
-    let compatibility = app_config.get_effective_compatibility(tenant_id);
+    let compatibility = tenant_info.compatibility.clone();
 
     // Handle filter for user membership: members[value eq "user-id"]
     if let Some(filter_str) = filter {
@@ -783,7 +783,7 @@ async fn search_groups_with_params(
 }
 
 pub async fn update_group(
-    State((backend, app_config)): State<AppState>,
+    State((backend, _)): State<AppState>,
     Extension(tenant_info): Extension<TenantInfo>,
     headers: HeaderMap,
     uri: Uri,
@@ -892,7 +892,7 @@ pub async fn update_group(
             fix_group_refs(&tenant_info, &mut updated_group);
 
             // Apply compatibility transformations based on tenant settings
-            let compatibility = app_config.get_effective_compatibility(tenant_id);
+            let compatibility = tenant_info.compatibility.clone();
             updated_group = crate::utils::convert_group_datetime_for_response(
                 updated_group,
                 &compatibility.meta_datetime_format,
@@ -1013,7 +1013,7 @@ pub async fn delete_group(
 }
 
 pub async fn patch_group(
-    State((backend, app_config)): State<AppState>,
+    State((backend, _)): State<AppState>,
     Extension(tenant_info): Extension<TenantInfo>,
     headers: HeaderMap,
     uri: Uri,
@@ -1082,7 +1082,7 @@ pub async fn patch_group(
     // once up front so the pre-check below, the prospective-resource
     // validation, and the actual backend patch all see the same tenant
     // settings -- the same way patch_user does.
-    let compatibility = app_config.get_effective_compatibility(tenant_id);
+    let compatibility = tenant_info.compatibility.clone();
 
     // Validate PATCH operations based on compatibility settings
     // Only reject operations that are explicitly disabled
