@@ -185,7 +185,7 @@ async fn requests_that_reach_no_scim_route_create_no_tenant() {
 }
 
 #[tokio::test]
-async fn static_tenant_is_unchanged_and_its_token_is_not_routed() {
+async fn static_tenant_is_unchanged() {
     let server = memory_server().await;
 
     create_user(&server, "/scim/v2", "static-token", "alice")
@@ -194,9 +194,19 @@ async fn static_tenant_is_unchanged_and_its_token_is_not_routed() {
     get(&server, "/scim/v2/Users", "other-token")
         .await
         .assert_status(StatusCode::UNAUTHORIZED);
-    get(&server, "/other/scim/v2/Users", "static-token")
+}
+
+#[tokio::test]
+async fn accept_any_token_also_accepts_a_static_tenants_token() {
+    let server = memory_server().await;
+    let id = id_of(&create_user(&server, "/scim/v2", "static-token", "alice").await);
+
+    let routed = get(&server, &format!("{}/Users", BASE), "static-token").await;
+    routed.assert_status_ok();
+    assert_eq!(routed.json::<Value>()["totalResults"], 0);
+    get(&server, &format!("{}/Users/{}", BASE, id), "static-token")
         .await
-        .assert_status(StatusCode::UNAUTHORIZED);
+        .assert_status(StatusCode::NOT_FOUND);
 }
 
 #[tokio::test]

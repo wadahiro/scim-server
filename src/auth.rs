@@ -167,15 +167,6 @@ fn resolve_tenant_and_authenticate(
     // Validate authentication using the effective auth config
     validate_authentication(auth_config, auth_header)?;
 
-    // A static tenant's token must not silently open a new, empty tenant.
-    if auth_config.auth_type == BEARER_ROUTING_AUTH_TYPE
-        && auth_header
-            .and_then(routed_token)
-            .is_some_and(|token| app_config.is_static_token(token))
-    {
-        return Err(StatusCode::UNAUTHORIZED);
-    }
-
     // Resolve the absolute base URL for this tenant
     let base_url = resolve_tenant_base_url(app_config, &tenant, uri, headers);
 

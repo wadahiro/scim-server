@@ -366,7 +366,8 @@ Usage: `Authorization: Bearer <token>`
 - Tokens are never stored. The `scim_routed_tenants` table records the `name`, or under `accept_any_token` the SHA-256 hash of the token. Back that table up together with the data tables.
 - The tenant `id` is part of the stored mapping. Changing it makes every tenant start empty, and reusing the `id` of a removed routing tenant inherits that tenant's data.
 - Changing `path` keeps the data.
-- A routing tenant's path must not be a prefix of another tenant's path, or the reverse, compared as plain strings: `/scim/v2` and `/scim/v2-routed` also conflict. A token configured on a static tenant gets `401` here.
+- A routing tenant's path must not be a prefix of another tenant's path, or the reverse, compared as plain strings: `/scim/v2` and `/scim/v2-routed` also conflict.
+- `tenants` must not list a static tenant's token. `accept_any_token` accepts it like any other token, with its own data: it gives no access to the static tenant's data.
 - While any tenant uses routing, configured tenant ids must be below `1000000000`.
 - Data is persisted only if the database is: with `url: ":memory:"` it is lost on restart.
 - There is no API to delete a routed tenant's data.
